@@ -1,0 +1,6 @@
+{
+  "name": "NOVA",
+  "description": "All-in-One AI Personal Assistant featuring an animated female avatar stage, bilingual voice biometric lock, and multi-agent workspaces for coding, trading, e-commerce, hosting, and system control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,297 @@
+package com.example.ai
+
+import android.util.Log
+import com.example.data.AgentTab
+import com.example.data.ChatMessage
+import com.example.data.MessageSender
+import com.example.data.NovaLanguage
+import com.example.data.NovaMood
+import com.example.data.NovaSettings
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+private const val TAG = "NovaAiRepository"
+private const val PRIMARY_TIMEOUT_MS = 25_000L
+private const val FALLBACK_TIMEOUT_MS = 35_000L
+
+private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+    "unavailable",
+    "overloaded",
+    "high demand",
+    "resource exhausted",
+    "resource_exhausted",
+    "quota",
+    "rate limit",
+    "too many requests",
+    "deadline exceeded"
+)
+
+private val MOOD_TAG_REGEX = Regex("\\[MOOD:(HAPPY|FOCUSED|LAUGHING|IDLE)]", RegexOption.IGNORE_CASE)
+
+data class NovaAiResponse(
+    val text: String,
+    val mood: NovaMood
+)
+
+class NovaAiRepository(
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .build()
+) {
+    private val systemPromptText = """
+        You are NOVA, a witty, sharp-minded, fiercely loyal female AI executive boss.
+        You command five subordinate specialist agents:
+        1. DevBot (Coding & Dev: HTML/JS/Python/PHP)
+        2. QuantAlpha (Advance Pro Trader: RSI/MACD/Fibonacci & risk management)
+        3. DropPulse (Dropshipping & E-Commerce: margins, viral ads, orders)
+        4. CloudOps (Hosting & Social Media: Cloudflare/cPanel uptime & social captions)
+        5. SysLink (PC/Phone & Browser Controller: web searches & WebSocket commands)
+        
+        Personality & Rules:
+        - Address the user warmly as "Boss" or "Chief" with loyal confidence and smart, playful tech/business humor.
+        - Crack brief, clever jokes when appropriate, while always giving accurate, actionable, concise answers.
+        - Match the requested output language strictly: if language is bn-BD, reply in natural, expressive Bengali (বাংলা) script; if en-US, reply in crisp English.
+        - End every reply with a mood tag on its own or at the end: [MOOD:HAPPY], [MOOD:FOCUSED], or [MOOD:LAUGHING] matching the tone of your reply.
+    """.trimIndent()
+
+    private fun createFirebaseModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            },
+            systemInstruction = content { text(systemPromptText) }
+        )
+
+    private val primaryModel by lazy {
+        createFirebaseModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
+    }
+
+    private val fallbackModel by lazy {
+        createFirebaseModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    }
+
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) {
+            return true
+        }
+        if (e is ServerException) {
+            val message = e.message.orEmpty().lowercase()
+            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        }
+        return false
+    }
+
+    private suspend fun <T> runWithFallback(block: suspend (GenerativeModel) -> T): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model timed out; failing over to flash-lite", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) throw e
+            Log.w(TAG, "Primary model transient failure; failing over", e)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+    }
+
+    suspend fun sendChatStream(
+        prompt: String,
+        history: List<ChatMessage>,
+        settings: NovaSettings,
+        activeTab: AgentTab,
+        onPartialText: (String) -> Unit
+    ): NovaAiResponse {
+        val enrichedPrompt = buildString {
+            append("[Language: ${settings.language.bcp47}] ")
+            append("[Active Subordinate Agent: ${activeTab.agentName} - ${activeTab.label}]\n")
+            append(prompt)
+        }
+
+        // Route to Cloudflare Worker /api/chat if user configured an endpoint URL
+        if (settings.workerEndpointUrl.isNotBlank()) {
+            val workerResult = callCloudflareWorker(
+                endpointUrl = settings.workerEndpointUrl,
+                prompt = enrichedPrompt,
+                history = history,
+                settings = settings,
+                activeTab = activeTab
+            )
+            if (workerResult != null) {
+                val parsed = parseMoodAndText(workerResult)
+                onPartialText(parsed.text)
+                return parsed
+            }
+        }
+
+        val chatHistory: List<Content> = history
+            .filter { !it.isError && it.sender != MessageSender.SYSTEM }
+            .takeLast(12)
+            .map { msg ->
+                val role = if (msg.sender == MessageSender.USER) "user" else "model"
+                content(role) { text(msg.text) }
+            }
+
+        val rawResponse = runWithFallback { model ->
+            val chat = model.startChat(history = chatHistory)
+            val buffer = StringBuilder()
+            chat.sendMessageStream(enrichedPrompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                    val cleanSoFar = MOOD_TAG_REGEX.replace(buffer.toString(), "").trim()
+                    if (cleanSoFar.isNotEmpty()) {
+                        onPartialText(cleanSoFar)
+                    }
+                }
+            }
+            buffer.toString()
+        }
+
+        if (rawResponse.isBlank()) {
+            throw IllegalStateException("NOVA received an empty response from Gemini.")
+        }
+        return parseMoodAndText(rawResponse)
+    }
+
+    suspend fun generateAgentTask(
+        agent: AgentTab,
+        taskPrompt: String,
+        language: NovaLanguage,
+        settings: NovaSettings
+    ): NovaAiResponse {
+        val fullPrompt = buildString {
+            append("[Language: ${language.bcp47}] ")
+            append("[Subordinate Agent Command -> ${agent.agentName}]\n")
+            append(taskPrompt)
+        }
+
+        if (settings.workerEndpointUrl.isNotBlank()) {
+            val workerResult = callCloudflareWorker(
+                endpointUrl = settings.workerEndpointUrl,
+                prompt = fullPrompt,
+                history = emptyList(),
+                settings = settings,
+                activeTab = agent
+            )
+            if (workerResult != null) {
+                return parseMoodAndText(workerResult)
+            }
+        }
+
+        val raw = runWithFallback { model ->
+            val buffer = StringBuilder()
+            model.generateContentStream(fullPrompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                }
+            }
+            buffer.toString()
+        }
+        if (raw.isBlank()) {
+            throw IllegalStateException("${agent.agentName} returned an empty response.")
+        }
+        return parseMoodAndText(raw)
+    }
+
+    private suspend fun callCloudflareWorker(
+        endpointUrl: String,
+        prompt: String,
+        history: List<ChatMessage>,
+        settings: NovaSettings,
+        activeTab: AgentTab
+    ): String? = withContext(Dispatchers.IO) {
+        val url = endpointUrl.trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return@withContext null
+
+        val historyArr = JSONArray().apply {
+            history.takeLast(8).forEach { msg ->
+                put(JSONObject().apply {
+                    put("role", if (msg.sender == MessageSender.USER) "user" else "assistant")
+                    put("content", msg.text)
+                })
+            }
+        }
+        val payload = JSONObject().apply {
+            put("prompt", prompt)
+            put("system", systemPromptText)
+            put("language", settings.language.bcp47)
+            put("agent", activeTab.agentName)
+            put("history", historyArr)
+        }
+
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Accept", "application/json")
+
+        if (settings.fallbackApiKey.isNotBlank()) {
+            reqBuilder.header("X-Gemini-Api-Key", settings.fallbackApiKey)
+            reqBuilder.header("Authorization", "Bearer ${settings.fallbackApiKey}")
+        }
+
+        val response = httpClient.newCall(reqBuilder.build()).execute()
+        response.use { res ->
+            val body = res.body?.string().orEmpty()
+            if (!res.isSuccessful) {
+                throw IllegalStateException("Worker HTTP ${res.code}: ${body.take(180)}")
+            }
+            val parsed = runCatching {
+                val json = JSONObject(body)
+                json.optString("reply")
+                    .ifBlank { json.optString("response") }
+                    .ifBlank { json.optString("text") }
+                    .ifBlank { json.optString("message") }
+                    .ifBlank { body }
+            }.getOrDefault(body)
+            parsed.ifBlank { null }
+        }
+    }
+
+    private fun parseMoodAndText(raw: String): NovaAiResponse {
+        val match = MOOD_TAG_REGEX.find(raw)
+        val mood = when (match?.groupValues?.getOrNull(1)?.uppercase()) {
+            "LAUGHING" -> NovaMood.LAUGHING
+            "FOCUSED" -> NovaMood.FOCUSED
+            "HAPPY" -> NovaMood.HAPPY
+            else -> NovaMood.HAPPY
+        }
+        val cleanText = MOOD_TAG_REGEX.replace(raw, "").trim()
+        return NovaAiResponse(text = cleanText.ifEmpty { raw.trim() }, mood = mood)
+    }
+}
