@@ -117,6 +117,7 @@ fun NovaAppRoot(
     val voiceProfile by viewModel.voiceProfile.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeAgentTab.collectAsStateWithLifecycle()
     val mood by viewModel.novaMood.collectAsStateWithLifecycle()
+    val motionMode by viewModel.motionMode.collectAsStateWithLifecycle()
     val isSpeaking by viewModel.isSpeaking.collectAsStateWithLifecycle()
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
     val liveAmplitude by viewModel.liveAmplitude.collectAsStateWithLifecycle()
@@ -185,6 +186,7 @@ fun NovaAppRoot(
                 ) {
                     NovaLeftStagePanel(
                         mood = mood,
+                        motionMode = motionMode,
                         isSpeaking = isSpeaking,
                         isListening = isListening,
                         audioAmplitude = liveAmplitude,
@@ -200,6 +202,7 @@ fun NovaAppRoot(
                         onOpenLiveStage = { viewModel.setLiveStageOpen(true) },
                         onOpenSettings = { showSettings = true },
                         onCycleMood = viewModel::cycleMoodPreview,
+                        onMotionModeChanged = viewModel::setMotionMode,
                         modifier = Modifier
                             .weight(0.42f)
                             .fillMaxHeight()
@@ -305,6 +308,7 @@ fun NovaAppRoot(
                         if (compactDestination == CompactDestination.STAGE) {
                             NovaLeftStagePanel(
                                 mood = mood,
+                                motionMode = motionMode,
                                 isSpeaking = isSpeaking,
                                 isListening = isListening,
                                 audioAmplitude = liveAmplitude,
@@ -320,6 +324,7 @@ fun NovaAppRoot(
                                 onOpenLiveStage = { viewModel.setLiveStageOpen(true) },
                                 onOpenSettings = { showSettings = true },
                                 onCycleMood = viewModel::cycleMoodPreview,
+                                onMotionModeChanged = viewModel::setMotionMode,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
@@ -374,6 +379,7 @@ fun NovaAppRoot(
                 ?: "Ready for live command, Boss."
             LiveVoiceStageOverlay(
                 mood = mood,
+                motionMode = motionMode,
                 isSpeaking = isSpeaking,
                 isListening = isListening,
                 audioAmplitude = liveAmplitude,
@@ -386,6 +392,7 @@ fun NovaAppRoot(
                 onStopSpeak = viewModel::stopSpeaking,
                 onToggleLanguage = viewModel::toggleLanguage,
                 onCycleMood = viewModel::cycleMoodPreview,
+                onMotionModeChanged = viewModel::setMotionMode,
                 onClose = { viewModel.setLiveStageOpen(false) }
             )
         }

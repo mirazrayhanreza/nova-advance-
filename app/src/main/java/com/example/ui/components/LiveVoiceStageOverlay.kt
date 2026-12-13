@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.AvatarMotionMode
 import com.example.data.NovaLanguage
 import com.example.data.NovaMood
 import com.example.ui.theme.NovaBorderGlow
@@ -73,6 +74,7 @@ import kotlin.math.sin
 @Composable
 fun LiveVoiceStageOverlay(
     mood: NovaMood,
+    motionMode: AvatarMotionMode,
     isSpeaking: Boolean,
     isListening: Boolean,
     audioAmplitude: Float,
@@ -85,6 +87,7 @@ fun LiveVoiceStageOverlay(
     onStopSpeak: () -> Unit,
     onToggleLanguage: () -> Unit,
     onCycleMood: () -> Unit,
+    onMotionModeChanged: (AvatarMotionMode) -> Unit,
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -96,9 +99,12 @@ fun LiveVoiceStageOverlay(
     ) {
         NovaAvatarStage(
             mood = if (isSpeaking) NovaMood.SPEAKING else mood,
+            motionMode = motionMode,
             isSpeaking = isSpeaking,
             isListening = isListening,
             audioAmplitude = audioAmplitude,
+            showMotionControls = false,
+            onMotionModeChanged = onMotionModeChanged,
             onAvatarTap = onCycleMood,
             modifier = Modifier.fillMaxSize()
         )
@@ -168,7 +174,7 @@ fun LiveVoiceStageOverlay(
             }
         }
 
-        // Bottom Interactive Waveform + Transcript + Controls
+        // Bottom Interactive Motion Controls + Waveform + Transcript + Controls
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -177,6 +183,13 @@ fun LiveVoiceStageOverlay(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            AvatarMotionControls(
+                motionMode = motionMode,
+                onMotionModeChanged = onMotionModeChanged
+            )
+
+            Spacer(Modifier.height(10.dp))
+
             Surface(
                 color = NovaCardSurface.copy(alpha = 0.86f),
                 shape = RoundedCornerShape(22.dp),

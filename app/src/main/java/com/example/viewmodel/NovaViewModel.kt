@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.NovaAiRepository
 import com.example.data.AgentTab
 import com.example.data.AiUiState
+import com.example.data.AvatarMotionMode
 import com.example.data.ChatMessage
 import com.example.data.CodingLanguage
 import com.example.data.DropshipOrder
@@ -69,6 +70,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _novaMood = MutableStateFlow(NovaMood.IDLE)
     val novaMood: StateFlow<NovaMood> = _novaMood.asStateFlow()
+
+    private val _motionMode = MutableStateFlow(AvatarMotionMode.POISED)
+    val motionMode: StateFlow<AvatarMotionMode> = _motionMode.asStateFlow()
 
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
@@ -196,6 +200,15 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         _isLiveStageOpen.value = open
     }
 
+    fun setMotionMode(mode: AvatarMotionMode) {
+        _motionMode.value = mode
+        when (mode) {
+            AvatarMotionMode.DANCING -> _novaMood.value = NovaMood.LAUGHING
+            AvatarMotionMode.WALKING -> _novaMood.value = NovaMood.HAPPY
+            AvatarMotionMode.POISED -> _novaMood.value = NovaMood.IDLE
+        }
+    }
+
     fun cycleMoodPreview() {
         val next = when (_novaMood.value) {
             NovaMood.IDLE -> NovaMood.HAPPY
@@ -228,11 +241,31 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         val clean = prompt.trim()
         if (clean.isEmpty()) return
 
+        val lower = clean.lowercase()
+        when {
+            lower.contains("stop danc") || lower.contains("stop walk") || lower.contains("stand still") ||
+                lower.contains("থাম") || lower.contains("দাড়া") || lower.contains("দাঁড়া") -> {
+                _motionMode.value = AvatarMotionMode.POISED
+            }
+            lower.contains("dance") || lower.contains("dench") || lower.contains("নাচ") ||
+                lower.contains("ড্যান্স") || lower.contains("nach") -> {
+                _motionMode.value = AvatarMotionMode.DANCING
+                _novaMood.value = NovaMood.LAUGHING
+            }
+            lower.contains("walk") || lower.contains("stroll") || lower.contains("হাঁট") ||
+                lower.contains("হাট") || lower.contains("হাঁটাচলা") || lower.contains("hato") -> {
+                _motionMode.value = AvatarMotionMode.WALKING
+                _novaMood.value = NovaMood.HAPPY
+            }
+        }
+
         val currentTab = _activeAgentTab.value
         val userMsg = ChatMessage(sender = MessageSender.USER, text = clean)
         _chatMessages.value = _chatMessages.value + userMsg
         _aiUiState.value = AiUiState.Loading
-        _novaMood.value = NovaMood.FOCUSED
+        if (_motionMode.value == AvatarMotionMode.POISED) {
+            _novaMood.value = NovaMood.FOCUSED
+        }
 
         viewModelScope.launch {
             try {

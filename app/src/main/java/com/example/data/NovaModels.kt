@@ -15,6 +15,12 @@ enum class NovaMood(val label: String) {
     SPEAKING("Speaking")
 }
 
+enum class AvatarMotionMode(val label: String) {
+    POISED("Poised"),
+    WALKING("Walk"),
+    DANCING("Dance")
+}
+
 enum class AgentTab(val label: String, val agentName: String) {
     CODING("Coding & Dev", "DevBot"),
     TRADER("Pro Trader", "QuantAlpha"),

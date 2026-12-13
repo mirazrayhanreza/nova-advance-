@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AiUiState
+import com.example.data.AvatarMotionMode
 import com.example.data.ChatMessage
 import com.example.data.MessageSender
 import com.example.data.NovaMood
@@ -75,6 +76,7 @@ import com.example.ui.theme.NovaVioletContainer
 @Composable
 fun NovaLeftStagePanel(
     mood: NovaMood,
+    motionMode: AvatarMotionMode,
     isSpeaking: Boolean,
     isListening: Boolean,
     audioAmplitude: Float,
@@ -90,6 +92,7 @@ fun NovaLeftStagePanel(
     onOpenLiveStage: () -> Unit,
     onOpenSettings: () -> Unit,
     onCycleMood: () -> Unit,
+    onMotionModeChanged: (AvatarMotionMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var inputText by rememberSaveable { mutableStateOf("") }
@@ -231,21 +234,23 @@ fun NovaLeftStagePanel(
         ) {
             NovaAvatarStage(
                 mood = if (isSpeaking) NovaMood.SPEAKING else mood,
+                motionMode = motionMode,
                 isSpeaking = isSpeaking,
                 isListening = isListening,
                 audioAmplitude = audioAmplitude,
+                onMotionModeChanged = onMotionModeChanged,
                 onAvatarTap = onCycleMood,
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Live status pill at bottom-left of stage
+            // Live status pill above motion bar at bottom-left of stage
             voiceLockStatus?.let { status ->
                 Surface(
                     color = NovaObsidian.copy(alpha = 0.76f),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(10.dp)
+                        .padding(start = 10.dp, end = 10.dp, bottom = 68.dp)
                 ) {
                     Text(
                         text = status,
@@ -264,7 +269,7 @@ fun NovaLeftStagePanel(
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(10.dp)
+                        .padding(start = 10.dp, end = 10.dp, bottom = 68.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .clickable(onClick = onStopSpeak)
                 ) {
