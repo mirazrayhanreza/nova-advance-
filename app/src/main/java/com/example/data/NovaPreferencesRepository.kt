@@ -41,7 +41,7 @@ class NovaPreferencesRepository(private val context: Context) {
         val langCode = prefs[Keys.LANGUAGE] ?: NovaLanguage.EN_US.bcp47
         val language = NovaLanguage.entries.firstOrNull { it.bcp47 == langCode } ?: NovaLanguage.EN_US
         NovaSettings(
-            workerEndpointUrl = prefs[Keys.WORKER_URL] ?: "",
+            workerEndpointUrl = prefs[Keys.WORKER_URL] ?: "https://nova.hmmirazreza2.workers.dev/api/chat",
             wsEndpointUrl = prefs[Keys.WS_URL] ?: "ws://localhost:8765",
             fallbackApiKey = prefs[Keys.FALLBACK_API_KEY] ?: "",
             voiceLockEnabled = prefs[Keys.VOICE_LOCK_ENABLED] ?: false,
@@ -182,6 +182,12 @@ class NovaPreferencesRepository(private val context: Context) {
     }.getOrDefault(emptyList())
 
     private fun defaultHostEndpoints(): List<HostEndpoint> = listOf(
+        HostEndpoint(
+            id = "nova-worker",
+            name = "NOVA Worker",
+            url = "https://nova.hmmirazreza2.workers.dev",
+            provider = "Cloudflare"
+        ),
         HostEndpoint(
             id = "cf-edge",
             name = "Cloudflare Edge DNS",

@@ -47,7 +47,7 @@ data class VoiceProfile(
 )
 
 data class NovaSettings(
-    val workerEndpointUrl: String = "",
+    val workerEndpointUrl: String = "https://nova.hmmirazreza2.workers.dev/api/chat",
     val wsEndpointUrl: String = "ws://localhost:8765",
     val fallbackApiKey: String = "",
     val voiceLockEnabled: Boolean = false,

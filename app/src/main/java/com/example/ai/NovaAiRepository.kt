@@ -142,15 +142,22 @@ class NovaAiRepository(
             append(prompt)
         }
 
-        // Route to Cloudflare Worker /api/chat if user configured an endpoint URL
+        // Route to Cloudflare Worker /api/chat first when configured, falling back to Firebase AI Logic
         if (settings.workerEndpointUrl.isNotBlank()) {
-            val workerResult = callCloudflareWorker(
-                endpointUrl = settings.workerEndpointUrl,
-                prompt = enrichedPrompt,
-                history = history,
-                settings = settings,
-                activeTab = activeTab
-            )
+            val workerResult = try {
+                callCloudflareWorker(
+                    endpointUrl = settings.workerEndpointUrl,
+                    prompt = enrichedPrompt,
+                    history = history,
+                    settings = settings,
+                    activeTab = activeTab
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Cloudflare Worker unreachable/error; falling back to Firebase AI Logic", e)
+                null
+            }
             if (workerResult != null) {
                 val parsed = parseMoodAndText(workerResult)
                 onPartialText(parsed.text)
@@ -201,13 +208,20 @@ class NovaAiRepository(
         }
 
         if (settings.workerEndpointUrl.isNotBlank()) {
-            val workerResult = callCloudflareWorker(
-                endpointUrl = settings.workerEndpointUrl,
-                prompt = fullPrompt,
-                history = emptyList(),
-                settings = settings,
-                activeTab = agent
-            )
+            val workerResult = try {
+                callCloudflareWorker(
+                    endpointUrl = settings.workerEndpointUrl,
+                    prompt = fullPrompt,
+                    history = emptyList(),
+                    settings = settings,
+                    activeTab = agent
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Cloudflare Worker unreachable/error for ${agent.agentName}; falling back to Firebase AI Logic", e)
+                null
+            }
             if (workerResult != null) {
                 return parseMoodAndText(workerResult)
             }
@@ -270,6 +284,9 @@ class NovaAiRepository(
             val body = res.body?.string().orEmpty()
             if (!res.isSuccessful) {
                 throw IllegalStateException("Worker HTTP ${res.code}: ${body.take(180)}")
+            }
+            if (body.trim().equals("Hello World!", ignoreCase = true)) {
+                return@withContext null
             }
             val parsed = runCatching {
                 val json = JSONObject(body)

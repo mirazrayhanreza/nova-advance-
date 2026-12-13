@@ -26,6 +26,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,10 +110,16 @@ fun NovaAvatarStage(
         label = "pulse_glow"
     )
 
-    val targetDrawable = when (mood) {
-        NovaMood.FOCUSED -> R.drawable.img_nova_real_focused_1797156771680
-        NovaMood.LAUGHING -> R.drawable.img_nova_real_laughing_1797156772283
-        NovaMood.HAPPY, NovaMood.IDLE, NovaMood.SPEAKING -> R.drawable.img_nova_real_poised_1797156771442
+    var useRoyalSareeStage by rememberSaveable { mutableStateOf(true) }
+
+    val targetDrawable = if (useRoyalSareeStage) {
+        R.drawable.img_nova_saree_stage
+    } else {
+        when (mood) {
+            NovaMood.FOCUSED -> R.drawable.img_nova_real_focused_1797156771680
+            NovaMood.LAUGHING -> R.drawable.img_nova_real_laughing_1797156772283
+            NovaMood.HAPPY, NovaMood.IDLE, NovaMood.SPEAKING -> R.drawable.img_nova_real_poised_1797156771442
+        }
     }
 
     val cdAvatar = stringResource(R.string.cd_nova_avatar)
@@ -138,7 +147,7 @@ fun NovaAvatarStage(
                 painter = painterResource(id = drawableRes),
                 contentDescription = cdAvatar,
                 contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
+                alignment = if (useRoyalSareeStage) Alignment.Center else Alignment.TopCenter,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -235,6 +244,24 @@ fun NovaAvatarStage(
                     )
                 }
             }
+        }
+
+        // Top-left stage look switcher (Royal Saree Stage / Cyber Suit)
+        Surface(
+            color = NovaObsidian.copy(alpha = 0.72f),
+            shape = RoundedCornerShape(999.dp),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(10.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .clickable { useRoyalSareeStage = !useRoyalSareeStage }
+        ) {
+            Text(
+                text = if (useRoyalSareeStage) "Saree Stage" else "Cyber Suit",
+                style = MaterialTheme.typography.labelSmall,
+                color = NovaCyan,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            )
         }
 
         // Top-right expression & live voice pill

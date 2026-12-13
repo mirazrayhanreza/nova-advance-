@@ -1,5 +1,8 @@
 package com.example.ui.agents
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -25,10 +28,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -41,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -339,6 +345,87 @@ fun ControllerAgentTab(
                                 color = NovaTextSecondary
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // 3. Windows PC Bridge Export (.py -> .exe)
+        val pcBridgeScript = remember {
+            runCatching {
+                context.assets.open("nova_pc_bridge.py").bufferedReader().use { it.readText() }
+            }.getOrDefault("")
+        }
+        var copiedBanner by remember { mutableStateOf(false) }
+
+        Surface(
+            color = NovaCardSurface,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, NovaBorderGlow, RoundedCornerShape(18.dp))
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Windows PC Bridge (.py / .exe Setup)", style = MaterialTheme.typography.titleMedium, color = NovaTextPrimary)
+                Text(
+                    text = "Run nova_pc_bridge.py on Windows (or build NOVA_PC_Bridge.exe) so this APK can control apps, typing, and stats over port 8765:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NovaTextSecondary
+                )
+                Surface(
+                    color = NovaObsidian,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, NovaBorderGlow, RoundedCornerShape(10.dp))
+                ) {
+                    Text(
+                        text = "pip install websockets pyautogui psutil pyinstaller\npyinstaller --onefile --name NOVA_PC_Bridge nova_pc_bridge.py",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        color = NovaCyan,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            if (pcBridgeScript.isNotEmpty()) {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("nova_pc_bridge.py", pcBridgeScript))
+                                copiedBanner = true
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("copy_pc_bridge_button")
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = NovaCyan, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (copiedBanner) "Copied!" else "Copy .py", color = NovaTextPrimary)
+                    }
+                    Button(
+                        onClick = {
+                            if (pcBridgeScript.isNotEmpty()) {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "nova_pc_bridge.py")
+                                    putExtra(Intent.EXTRA_TEXT, pcBridgeScript)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(sendIntent, "Send PC Bridge Script"))
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NovaCyan, contentColor = NovaObsidian),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("share_pc_bridge_button")
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share to PC")
                     }
                 }
             }
