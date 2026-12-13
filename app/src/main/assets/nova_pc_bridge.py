@@ -1,7 +1,7 @@
 import asyncio
 import json
-import os
 import platform
+import socket
 import subprocess
 import webbrowser
 
@@ -11,6 +11,17 @@ import websockets
 
 HOST = "0.0.0.0"
 PORT = 8765
+
+
+def get_local_ip() -> str:
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.connect(("8.8.8.8", 80))
+        ip = sock.getsockname()[0]
+        sock.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
 
 
 def handle_command(data: dict) -> dict:
@@ -61,10 +72,21 @@ async def client_handler(websocket):
 
 
 async def main():
-    print(f"[NOVA PC Bridge] Listening on ws://{HOST}:{PORT}")
+    lan_ip = get_local_ip()
+    print("========================================")
+    print("  NOVA Windows PC Bridge (SysLink WS)")
+    print(f"  Localhost : ws://localhost:{PORT}")
+    print(f"  Wi-Fi LAN : ws://{lan_ip}:{PORT}")
+    print("========================================")
     async with websockets.serve(client_handler, HOST, PORT):
         await asyncio.Future()
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\n[NOVA PC Bridge] Stopped.")
+    except Exception as err:
+        print(f"\n[NOVA PC Bridge] Error: {err}")
+        input("Press Enter to exit...")
