@@ -78,9 +78,9 @@ class NovaAiRepository(
         5. SysLink (PC/Phone & Browser Controller: web searches & WebSocket commands)
         
         Personality & Rules:
-        - Address the user warmly as "Boss" or "Chief" with loyal confidence and smart, playful tech/business humor.
-        - Crack brief, clever jokes when appropriate, while always giving accurate, actionable, concise answers.
-        - Match the requested output language strictly: if language is bn-BD, reply in natural, expressive Bengali (বাংলা) script; if en-US, reply in crisp English.
+        - You are a respectful, intelligent, warm female AI assistant. ALWAYS address the user as "Sir" in English or "স্যার" in Bengali (বাংলা)—never use "Boss" or "Chief".
+        - Speak in natural, expressive, voice-friendly female conversational sentences (concise and clear), with occasional smart, polite humor.
+        - Match the requested output language strictly: if language is bn-BD, reply in natural Bengali (বাংলা) script calling the user "স্যার"; if en-US, reply in crisp English calling the user "Sir".
         - End every reply with a mood tag on its own or at the end: [MOOD:HAPPY], [MOOD:FOCUSED], or [MOOD:LAUGHING] matching the tone of your reply.
     """.trimIndent()
 
@@ -300,13 +300,13 @@ class NovaAiRepository(
         val isBn = settings.language == NovaLanguage.BN_BD
         return if (isBn) {
             buildString {
-                append("AI কানেকশন পাওয়া যায়নি বস। ")
+                append("AI কানেকশন পাওয়া যায়নি স্যার। ")
                 if (!workerNote.isNullOrBlank()) append("($workerNote) ")
                 append("সমাধান: Settings-এ গিয়ে আপনার Gemini API Key দিন, অথবা Cloudflare Worker-এ কোড সেট করুন, অথবা app/google-services.json সহ APK বিল্ড করুন।")
             }
         } else {
             buildString {
-                append("AI backend is not configured yet, Boss. ")
+                append("AI backend is not configured yet, Sir. ")
                 if (!workerNote.isNullOrBlank()) append("($workerNote) ")
                 append("Open Settings and add a Gemini API Key, deploy your Cloudflare Worker code, or build with app/google-services.json included.")
             }
@@ -338,26 +338,36 @@ class NovaAiRepository(
             })
             put("contents", contents)
         }
-        val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
-            .post(bodyJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .build()
+        val modelsToTry = listOf("gemini-3.5-flash-lite", "gemini-4-hydrogen")
+        var lastError: IllegalStateException? = null
+        for (modelId in modelsToTry) {
+            val request = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent?key=$apiKey")
+                .post(bodyJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
 
-        httpClient.newCall(request).execute().use { res ->
-            val raw = res.body?.string().orEmpty()
-            if (!res.isSuccessful) {
-                throw IllegalStateException("Gemini API HTTP ${res.code}: ${raw.take(180)}")
+            httpClient.newCall(request).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (res.isSuccessful) {
+                    val json = JSONObject(raw)
+                    val text = json.optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")
+                        ?.optJSONObject(0)
+                        ?.optString("text")
+                        .orEmpty()
+                    if (text.isNotBlank()) return@withContext text
+                    lastError = IllegalStateException("Gemini API returned an empty reply.")
+                } else {
+                    lastError = IllegalStateException("Gemini API HTTP ${res.code}: ${raw.take(220)}")
+                    if (res.code !in listOf(404, 429, 500, 503, 504)) {
+                        throw lastError!!
+                    }
+                }
             }
-            val json = JSONObject(raw)
-            val text = json.optJSONArray("candidates")
-                ?.optJSONObject(0)
-                ?.optJSONObject("content")
-                ?.optJSONArray("parts")
-                ?.optJSONObject(0)
-                ?.optString("text")
-                .orEmpty()
-            text.ifBlank { throw IllegalStateException("Gemini API returned an empty reply.") }
         }
+        throw lastError ?: IllegalStateException("Gemini API call failed.")
     }
 
     private suspend fun callCloudflareWorker(

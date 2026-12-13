@@ -69,17 +69,23 @@ class NovaSpeechManager(
             Locale.US
         }
         engine.language = locale
-        engine.setPitch(1.08f)
-        engine.setSpeechRate(1.0f)
+        engine.setPitch(1.12f)
+        engine.setSpeechRate(0.98f)
 
         val femaleVoice: Voice? = runCatching {
             val matching = engine.voices?.filter { v ->
                 v.locale.language.equals(locale.language, ignoreCase = true)
             }.orEmpty()
-            matching.firstOrNull { v ->
+            val nonMale = matching.filterNot { v ->
                 val n = v.name.lowercase()
-                "female" in n || "sfg" in n || "tpc" in n || "iol" in n || "iog" in n || "wavenet-f" in n || "wavenet-c" in n
-            } ?: matching.firstOrNull()
+                "male" in n && "female" !in n || "iom" in n || "iod" in n || "tpd" in n || "ban" in n && "x-ban" !in n
+            }
+            val pool = nonMale.ifEmpty { matching }
+            pool.firstOrNull { v ->
+                val n = v.name.lowercase()
+                "female" in n || "woman" in n || "sfg" in n || "tpf" in n || "tpc" in n ||
+                    "iob" in n || "iog" in n || "x-ban" in n || "wavenet-f" in n || "wavenet-c" in n || "wavenet-e" in n
+            } ?: pool.firstOrNull()
         }.getOrNull()
 
         if (femaleVoice != null) {

@@ -381,7 +381,7 @@ fun NovaAppRoot(
             val latestNova = chatMessages
                 .lastOrNull { it.sender == MessageSender.NOVA }
                 ?.text
-                ?: "Ready for live command, Boss."
+                ?: "Ready for live command, Sir."
             LiveVoiceStageOverlay(
                 mood = mood,
                 motionMode = motionMode,

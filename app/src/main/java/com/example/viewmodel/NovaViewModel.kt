@@ -105,7 +105,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         listOf(
             ChatMessage(
                 sender = MessageSender.NOVA,
-                text = "Online and caffeinated on pure photons, Boss. Five subordinate agents are standing by—what empire are we running today?",
+                text = "Online and ready at your service, Sir. Five subordinate agents are standing by—what would you like to work on today?",
                 agentTag = "NOVA Core"
             )
         )
@@ -224,9 +224,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         val nextLang = if (current.language == NovaLanguage.EN_US) NovaLanguage.BN_BD else NovaLanguage.EN_US
         updateSettings(current.copy(language = nextLang))
         val greeting = if (nextLang == NovaLanguage.BN_BD) {
-            "বাংলা মোড চালু হয়েছে বস! বলুন, কোন এজেন্টকে কাজে লাগাব?"
+            "বাংলা মোড চালু হয়েছে স্যার! বলুন, আমি আপনার জন্য কী করতে পারি?"
         } else {
-            "Switched to English, Boss. Tell me what you want built or conquered."
+            "Switched to English, Sir. Tell me what you would like to build or run."
         }
         appendNovaMessage(greeting, "NOVA Core", NovaMood.HAPPY)
     }
@@ -282,7 +282,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 appendNovaMessage(res.text, currentTab.agentName, res.mood)
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Chat timed out", e)
-                val msg = "Request timed out, Boss. Even light takes a second across galaxies—try again."
+                val msg = "Request timed out, Sir. Please give it another try."
                 _aiUiState.value = AiUiState.Error(msg)
                 appendErrorMessage(msg)
             } catch (e: CancellationException) {
@@ -340,9 +340,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 _novaMood.value = NovaMood.HAPPY
                 appendNovaMessage(
                     if (settings.value.language == NovaLanguage.BN_BD) {
-                        "ভয়েস লক সেট করা হয়েছে বস! আপনার কণ্ঠ (${result.profile.medianPitchHz.toInt()} Hz) ছাড়া আর কারো কথা আমি শুনব না।"
+                        "ভয়েস লক সেট করা হয়েছে স্যার! আপনার কণ্ঠ (${result.profile.medianPitchHz.toInt()} Hz) ছাড়া আর কারো নির্দেশ আমি শুনব না।"
                     } else {
-                        "Voiceprint locked at ${result.profile.medianPitchHz.toInt()} Hz, Boss. Nobody else is getting past my biometric gate."
+                        "Voiceprint locked at ${result.profile.medianPitchHz.toInt()} Hz, Sir. I will only respond to your voice."
                     },
                     "Security",
                     NovaMood.HAPPY
@@ -406,9 +406,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         if (currentSettings.voiceLockEnabled && profile.isCalibrated && observedHz != null) {
             if (!biometricEngine.isPitchAuthorized(observedHz, profile)) {
                 val rejection = if (currentSettings.language == NovaLanguage.BN_BD) {
-                    "দুঃখিত, অচেনা কণ্ঠ (${observedHz.toInt()} Hz) শনাক্ত হয়েছে। আমি শুধু বসের নির্দেশ মানি!"
+                    "দুঃখিত, অচেনা কণ্ঠ (${observedHz.toInt()} Hz) শনাক্ত হয়েছে। আমি শুধু স্যারের নির্দেশ মানি!"
                 } else {
-                    "Nice try, stranger (${observedHz.toInt()} Hz). My biometric lock only answers to the Boss (${profile.minPitchHz.toInt()}–${profile.maxPitchHz.toInt()} Hz)!"
+                    "Excuse me, unrecognized voice (${observedHz.toInt()} Hz). My biometric lock only answers to Sir (${profile.minPitchHz.toInt()}–${profile.maxPitchHz.toInt()} Hz)!"
                 }
                 _voiceLockStatusMessage.value = "Rejected unrecognized voice (${observedHz.toInt()} Hz)"
                 appendNovaMessage(rejection, "Voice Lock", NovaMood.LAUGHING)
@@ -444,7 +444,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                     ```${lang.extension}
                     $currentCode
                     ```
-                    If Language is Python or PHP and the user asks to run/check output, provide the exact expected execution output and brief review. If asked to write or modify code, return clean improved code and a short witty Boss-ready note.
+                    If Language is Python or PHP and the user asks to run/check output, provide the exact expected execution output and brief review. If asked to write or modify code, return clean improved code and a polite Sir-ready note.
                 """.trimIndent()
                 val res = aiRepo.generateAgentTask(AgentTab.CODING, prompt, settings.value.language, settings.value)
                 _codingAiOutput.value = AiUiState.Success(res.text)
