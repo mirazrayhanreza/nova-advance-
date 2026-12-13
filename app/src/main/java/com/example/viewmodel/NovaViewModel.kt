@@ -42,7 +42,7 @@ private const val TAG = "NovaViewModel"
 class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefsRepo = NovaPreferencesRepository(application)
-    private val aiRepo = NovaAiRepository()
+    private val aiRepo = NovaAiRepository(application)
     private val biometricEngine = VoiceBiometricEngine()
     private val hostMonitorService = HostMonitorService()
     private val remoteBridge = RemoteBridgeClient()
@@ -382,6 +382,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                     if (pitch > 0f) _lastObservedPitchHz.value = pitch
                 }
                 _lastObservedPitchHz.value = medianHz
+                _voiceLockStatusMessage.value = "Listening (${settings.value.language.shortLabel})..."
                 speechManager.startListening(settings.value.language)
             }
         } else {
@@ -394,6 +395,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         speechManager.stopListening()
         _isListening.value = false
         _liveAmplitude.value = 0f
+        _voiceLockStatusMessage.value = null
     }
 
     private fun handleRecognizedVoiceCommand(transcript: String) {

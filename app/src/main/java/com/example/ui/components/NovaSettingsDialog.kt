@@ -246,7 +246,7 @@ fun NovaSettingsDialog(
                         OutlinedTextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
-                            label = { Text("Worker Auth / Local Key (Optional)") },
+                            label = { Text("Gemini API Key / Worker Auth (Optional)") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),

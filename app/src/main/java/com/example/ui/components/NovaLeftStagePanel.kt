@@ -115,32 +115,38 @@ fun NovaLeftStagePanel(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
                         .background(if (aiUiState is AiUiState.Loading || aiUiState is AiUiState.Streaming) NovaVioletBright else NovaEmerald)
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(7.dp))
                 Column {
                     Text(
                         text = "NOVA",
                         style = MaterialTheme.typography.titleLarge,
-                        color = NovaTextPrimary
+                        color = NovaTextPrimary,
+                        maxLines = 1
                     )
                     Text(
-                        text = "${mood.label} • ${if (settings.workerEndpointUrl.isNotBlank()) "Worker API" else "Gemini Core"}",
+                        text = "${mood.label} • ${if (settings.workerEndpointUrl.isNotBlank()) "Worker" else "Gemini"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = NovaTextSecondary
+                        color = NovaTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Bilingual switch chip
@@ -155,9 +161,9 @@ fun NovaLeftStagePanel(
                 ) {
                     Text(
                         text = settings.language.shortLabel,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = NovaCyan,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
                     )
                 }
 
@@ -176,17 +182,17 @@ fun NovaLeftStagePanel(
                         .testTag("voice_lock_badge")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = if (settings.voiceLockEnabled) Icons.Default.Lock else Icons.Default.LockOpen,
                             contentDescription = "Voice Lock Status",
                             tint = if (settings.voiceLockEnabled) NovaEmerald else NovaTextSecondary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                         if (voiceProfile.isCalibrated) {
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(3.dp))
                             Text(
                                 text = "${voiceProfile.medianPitchHz.toInt()}Hz",
                                 style = MaterialTheme.typography.labelSmall,
@@ -206,7 +212,7 @@ fun NovaLeftStagePanel(
                         contentColor = NovaVioletBright
                     )
                 ) {
-                    Icon(Icons.Default.Videocam, contentDescription = "Live Video/Voice Mode", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Videocam, contentDescription = "Live Video/Voice Mode", modifier = Modifier.size(19.dp))
                 }
 
                 FilledTonalIconButton(

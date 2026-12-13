@@ -1,5 +1,6 @@
 package com.example.ai
 
+import android.content.Context
 import android.util.Log
 import com.example.data.AgentTab
 import com.example.data.ChatMessage
@@ -8,6 +9,7 @@ import com.example.data.NovaLanguage
 import com.example.data.NovaMood
 import com.example.data.NovaSettings
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -59,11 +61,13 @@ data class NovaAiResponse(
 )
 
 class NovaAiRepository(
+    context: Context? = null,
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .build()
 ) {
+    private val appContext = context?.applicationContext
     private val systemPromptText = """
         You are NOVA, a witty, sharp-minded, fiercely loyal female AI executive boss.
         You command five subordinate specialist agents:
@@ -129,6 +133,17 @@ class NovaAiRepository(
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
 
+    private fun isFirebaseReady(): Boolean {
+        if (runCatching { FirebaseApp.getInstance() }.isSuccess) return true
+        val ctx = appContext ?: return false
+        return runCatching {
+            if (FirebaseApp.getApps(ctx).isEmpty()) {
+                FirebaseApp.initializeApp(ctx)
+            }
+            FirebaseApp.getApps(ctx).isNotEmpty()
+        }.getOrDefault(false)
+    }
+
     suspend fun sendChatStream(
         prompt: String,
         history: List<ChatMessage>,
@@ -142,6 +157,7 @@ class NovaAiRepository(
             append(prompt)
         }
 
+        var workerFailureNote: String? = null
         // Route to Cloudflare Worker /api/chat first when configured, falling back to Firebase AI Logic
         if (settings.workerEndpointUrl.isNotBlank()) {
             val workerResult = try {
@@ -156,13 +172,32 @@ class NovaAiRepository(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Cloudflare Worker unreachable/error; falling back to Firebase AI Logic", e)
+                workerFailureNote = e.localizedMessage ?: "Worker unreachable"
                 null
             }
             if (workerResult != null) {
                 val parsed = parseMoodAndText(workerResult)
                 onPartialText(parsed.text)
                 return parsed
+            } else if (workerFailureNote == null) {
+                workerFailureNote = "Cloudflare Worker still returns default Hello World"
             }
+        }
+
+        if (!isFirebaseReady()) {
+            if (settings.fallbackApiKey.isNotBlank()) {
+                val direct = callGeminiRestApi(
+                    apiKey = settings.fallbackApiKey.trim(),
+                    prompt = enrichedPrompt,
+                    history = history
+                )
+                val parsed = parseMoodAndText(direct)
+                onPartialText(parsed.text)
+                return parsed
+            }
+            throw IllegalStateException(
+                buildUnavailableAiMessage(settings, workerFailureNote)
+            )
         }
 
         val chatHistory: List<Content> = history
@@ -207,6 +242,7 @@ class NovaAiRepository(
             append(taskPrompt)
         }
 
+        var workerFailureNote: String? = null
         if (settings.workerEndpointUrl.isNotBlank()) {
             val workerResult = try {
                 callCloudflareWorker(
@@ -220,11 +256,28 @@ class NovaAiRepository(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Cloudflare Worker unreachable/error for ${agent.agentName}; falling back to Firebase AI Logic", e)
+                workerFailureNote = e.localizedMessage ?: "Worker unreachable"
                 null
             }
             if (workerResult != null) {
                 return parseMoodAndText(workerResult)
+            } else if (workerFailureNote == null) {
+                workerFailureNote = "Cloudflare Worker still returns default Hello World"
             }
+        }
+
+        if (!isFirebaseReady()) {
+            if (settings.fallbackApiKey.isNotBlank()) {
+                val direct = callGeminiRestApi(
+                    apiKey = settings.fallbackApiKey.trim(),
+                    prompt = fullPrompt,
+                    history = emptyList()
+                )
+                return parseMoodAndText(direct)
+            }
+            throw IllegalStateException(
+                buildUnavailableAiMessage(settings, workerFailureNote)
+            )
         }
 
         val raw = runWithFallback { model ->
@@ -241,6 +294,70 @@ class NovaAiRepository(
             throw IllegalStateException("${agent.agentName} returned an empty response.")
         }
         return parseMoodAndText(raw)
+    }
+
+    private fun buildUnavailableAiMessage(settings: NovaSettings, workerNote: String?): String {
+        val isBn = settings.language == NovaLanguage.BN_BD
+        return if (isBn) {
+            buildString {
+                append("AI কানেকশন পাওয়া যায়নি বস। ")
+                if (!workerNote.isNullOrBlank()) append("($workerNote) ")
+                append("সমাধান: Settings-এ গিয়ে আপনার Gemini API Key দিন, অথবা Cloudflare Worker-এ কোড সেট করুন, অথবা app/google-services.json সহ APK বিল্ড করুন।")
+            }
+        } else {
+            buildString {
+                append("AI backend is not configured yet, Boss. ")
+                if (!workerNote.isNullOrBlank()) append("($workerNote) ")
+                append("Open Settings and add a Gemini API Key, deploy your Cloudflare Worker code, or build with app/google-services.json included.")
+            }
+        }
+    }
+
+    private suspend fun callGeminiRestApi(
+        apiKey: String,
+        prompt: String,
+        history: List<ChatMessage>
+    ): String = withContext(Dispatchers.IO) {
+        val contents = JSONArray().apply {
+            history.filter { !it.isError && it.sender != MessageSender.SYSTEM }
+                .takeLast(10)
+                .forEach { msg ->
+                    put(JSONObject().apply {
+                        put("role", if (msg.sender == MessageSender.USER) "user" else "model")
+                        put("parts", JSONArray().put(JSONObject().put("text", msg.text)))
+                    })
+                }
+            put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+            })
+        }
+        val bodyJson = JSONObject().apply {
+            put("systemInstruction", JSONObject().apply {
+                put("parts", JSONArray().put(JSONObject().put("text", systemPromptText)))
+            })
+            put("contents", contents)
+        }
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
+            .post(bodyJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        httpClient.newCall(request).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) {
+                throw IllegalStateException("Gemini API HTTP ${res.code}: ${raw.take(180)}")
+            }
+            val json = JSONObject(raw)
+            val text = json.optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?.optJSONObject(0)
+                ?.optString("text")
+                .orEmpty()
+            text.ifBlank { throw IllegalStateException("Gemini API returned an empty reply.") }
+        }
     }
 
     private suspend fun callCloudflareWorker(
