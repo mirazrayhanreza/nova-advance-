@@ -1,6 +1,9 @@
 package com.example.ui.components
 
+import android.content.Intent
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,14 +20,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -35,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -42,11 +52,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.NovaLanguage
 import com.example.data.NovaSettings
+import com.example.data.TtsVoiceOption
 import com.example.data.VoiceProfile
 import com.example.ui.theme.NovaBorderGlow
 import com.example.ui.theme.NovaCardElevated
 import com.example.ui.theme.NovaCardSurface
 import com.example.ui.theme.NovaCyan
+import com.example.ui.theme.NovaCyanContainer
 import com.example.ui.theme.NovaEmerald
 import com.example.ui.theme.NovaNavySurface
 import com.example.ui.theme.NovaObsidian
@@ -63,16 +75,22 @@ fun NovaSettingsDialog(
     calibrationProgress: Float,
     observedPitchHz: Float?,
     voiceLockStatus: String?,
+    availableVoicesProvider: (NovaLanguage) -> List<TtsVoiceOption>,
+    onPreviewVoice: (NovaLanguage, String, Float) -> Unit,
     onCalibrateVoice: () -> Unit,
     onSaveSettings: (NovaSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     var workerUrl by remember(settings.workerEndpointUrl) { mutableStateOf(settings.workerEndpointUrl) }
     var wsUrl by remember(settings.wsEndpointUrl) { mutableStateOf(settings.wsEndpointUrl) }
     var apiKey by remember(settings.fallbackApiKey) { mutableStateOf(settings.fallbackApiKey) }
     var voiceLockEnabled by remember(settings.voiceLockEnabled) { mutableStateOf(settings.voiceLockEnabled) }
     var autoSpeak by remember(settings.autoSpeakEnabled) { mutableStateOf(settings.autoSpeakEnabled) }
     var language by remember(settings.language) { mutableStateOf(settings.language) }
+    var preferredVoice by remember(settings.preferredVoiceName) { mutableStateOf(settings.preferredVoiceName) }
+    var ttsPitch by remember(settings.ttsPitch) { mutableStateOf(settings.ttsPitch) }
+    val voicesForLanguage = remember(language) { availableVoicesProvider(language) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -188,7 +206,12 @@ fun NovaSettingsDialog(
                             NovaLanguage.entries.forEach { lang ->
                                 val selected = lang == language
                                 Button(
-                                    onClick = { language = lang },
+                                    onClick = {
+                                        if (language != lang) {
+                                            language = lang
+                                            preferredVoice = ""
+                                        }
+                                    },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (selected) NovaCyan else NovaCardElevated,
                                         contentColor = if (selected) NovaObsidian else NovaTextPrimary
@@ -207,6 +230,111 @@ fun NovaSettingsDialog(
                         ) {
                             Text("Auto-Speak NOVA Replies (TTS)", style = MaterialTheme.typography.bodyMedium, color = NovaTextPrimary)
                             Switch(checked = autoSpeak, onCheckedChange = { autoSpeak = it })
+                        }
+
+                        Text(
+                            text = "Select Device Female Voice",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NovaTextSecondary
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val autoSelected = preferredVoice.isBlank()
+                            Surface(
+                                color = if (autoSelected) NovaCyanContainer else NovaCardElevated,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .border(1.dp, if (autoSelected) NovaCyan else NovaBorderGlow, RoundedCornerShape(999.dp))
+                                    .clickable { preferredVoice = "" }
+                            ) {
+                                Text(
+                                    text = "Auto (Female)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (autoSelected) NovaCyan else NovaTextPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
+                            voicesForLanguage.forEach { voice ->
+                                val isChosen = preferredVoice == voice.name
+                                Surface(
+                                    color = if (isChosen) NovaCyanContainer else NovaCardElevated,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .border(1.dp, if (isChosen) NovaCyan else NovaBorderGlow, RoundedCornerShape(999.dp))
+                                        .clickable { preferredVoice = voice.name }
+                                ) {
+                                    Text(
+                                        text = voice.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isChosen) NovaCyan else NovaTextPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Voice Tone / Pitch",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NovaTextSecondary
+                            )
+                            Text(
+                                text = "${"%.2f".format(ttsPitch)}x",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NovaCyan
+                            )
+                        }
+                        Slider(
+                            value = ttsPitch,
+                            onValueChange = { ttsPitch = it },
+                            valueRange = 0.85f..1.45f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = NovaCyan,
+                                activeTrackColor = NovaCyan,
+                                inactiveTrackColor = NovaCardElevated
+                            )
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onPreviewVoice(language, preferredVoice, ttsPitch) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp), tint = NovaCyan)
+                                Spacer(Modifier.width(5.dp))
+                                Text("Test Voice", color = NovaCyan, style = MaterialTheme.typography.labelMedium)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent("com.android.settings.TTS_SETTINGS")
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp), tint = NovaTextSecondary)
+                                Spacer(Modifier.width(5.dp))
+                                Text("Phone TTS", color = NovaTextPrimary, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                 }
@@ -288,7 +416,9 @@ fun NovaSettingsDialog(
                                 fallbackApiKey = apiKey,
                                 voiceLockEnabled = voiceLockEnabled,
                                 autoSpeakEnabled = autoSpeak,
-                                language = language
+                                language = language,
+                                preferredVoiceName = preferredVoice,
+                                ttsPitch = ttsPitch
                             )
                         )
                         onDismiss()

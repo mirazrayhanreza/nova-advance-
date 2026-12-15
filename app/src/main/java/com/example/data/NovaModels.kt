@@ -52,13 +52,21 @@ data class VoiceProfile(
     val sampleCount: Int = 0
 )
 
+data class TtsVoiceOption(
+    val name: String,
+    val label: String,
+    val isLocal: Boolean
+)
+
 data class NovaSettings(
     val workerEndpointUrl: String = "https://nova.hmmirazreza2.workers.dev/api/chat",
     val wsEndpointUrl: String = "ws://localhost:8765",
     val fallbackApiKey: String = "",
     val voiceLockEnabled: Boolean = false,
     val autoSpeakEnabled: Boolean = true,
-    val language: NovaLanguage = NovaLanguage.EN_US
+    val language: NovaLanguage = NovaLanguage.EN_US,
+    val preferredVoiceName: String = "",
+    val ttsPitch: Float = 1.15f
 )
 
 enum class CodingLanguage(val label: String, val extension: String) {

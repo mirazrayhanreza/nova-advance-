@@ -410,6 +410,8 @@ fun NovaAppRoot(
                 calibrationProgress = calibrationProgress,
                 observedPitchHz = observedPitchHz,
                 voiceLockStatus = voiceLockStatus,
+                availableVoicesProvider = viewModel::getTtsVoicesForLanguage,
+                onPreviewVoice = viewModel::previewTtsVoice,
                 onCalibrateVoice = { runWithMicPermission { viewModel.calibrateOwnerVoice() } },
                 onSaveSettings = viewModel::updateSettings,
                 onDismiss = { showSettings = false }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -294,6 +295,21 @@ fun ControllerAgentTab(
                         onClick = { onSendWsCommand("system_stats", "") },
                         modifier = Modifier.weight(1f)
                     )
+                    QuickCommandChip(
+                        icon = Icons.Default.ViewInAr,
+                        label = "3D Studio",
+                        onClick = {
+                            if (connectionState == WsConnectionState.CONNECTED) {
+                                onSendWsCommand("launch_3d_studio", "")
+                            } else {
+                                val host = runCatching { Uri.parse(wsUrl).host }.getOrNull().orEmpty().ifBlank { "localhost" }
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://$host:8766")))
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -366,9 +382,9 @@ fun ControllerAgentTab(
                 .border(1.dp, NovaBorderGlow, RoundedCornerShape(18.dp))
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Windows PC Bridge (.py / .exe Setup)", style = MaterialTheme.typography.titleMedium, color = NovaTextPrimary)
+                Text("Windows PC Bridge (.py / .exe 3D Studio)", style = MaterialTheme.typography.titleMedium, color = NovaTextPrimary)
                 Text(
-                    text = "Run nova_pc_bridge.py on Windows (or build NOVA_PC_Bridge.exe) so this APK can control apps, typing, and stats over port 8765:",
+                    text = "Run nova_pc_bridge.py or NOVA_PC_Bridge.exe on Windows to launch the 3D Isometric Studio (port 8766) and Android WebSocket Bridge (port 8765):",
                     style = MaterialTheme.typography.bodySmall,
                     color = NovaTextSecondary
                 )

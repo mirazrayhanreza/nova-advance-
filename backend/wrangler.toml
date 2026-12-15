@@ -1,0 +1,8 @@
+name = "nova"
+main = "worker.js"
+compatibility_date = "2025-12-01"
+
+# Configure secrets using Wrangler (never hardcode keys in source):
+#   npx wrangler secret put GEMINI_API_KEY
+# Optional auth key if you want to protect /api/chat:
+#   npx wrangler secret put WORKER_AUTH_KEY

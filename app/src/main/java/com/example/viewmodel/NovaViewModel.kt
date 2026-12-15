@@ -21,6 +21,7 @@ import com.example.data.OrderStatus
 import com.example.data.SocialPostDraft
 import com.example.data.TraderSymbol
 import com.example.data.TradingMarketData
+import com.example.data.TtsVoiceOption
 import com.example.data.VoiceProfile
 import com.example.data.WsConnectionState
 import com.example.network.HostMonitorService
@@ -152,7 +153,10 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     private var voiceMonitorJob: Job? = null
 
-    private val speechManager = NovaSpeechManager(
+    private val _availableTtsVoices = MutableStateFlow<List<TtsVoiceOption>>(emptyList())
+    val availableTtsVoices: StateFlow<List<TtsVoiceOption>> = _availableTtsVoices.asStateFlow()
+
+    private val speechManager: NovaSpeechManager = NovaSpeechManager(
         context = application,
         onSpeakingChanged = { speaking ->
             _isSpeaking.value = speaking
@@ -174,6 +178,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         onSpeechError = { errMsg ->
             _isListening.value = false
             _voiceLockStatusMessage.value = errMsg
+        },
+        onTtsReady = {
+            _availableTtsVoices.value = speechManager.getAvailableVoices(settings.value.language)
         }
     )
 
@@ -187,9 +194,17 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             prefsRepo.settingsFlow.collect { cfg ->
-                speechManager.setLanguage(cfg.language)
+                speechManager.updateTtsConfig(cfg.language, cfg.preferredVoiceName, cfg.ttsPitch)
+                _availableTtsVoices.value = speechManager.getAvailableVoices(cfg.language)
             }
         }
+    }
+
+    fun getTtsVoicesForLanguage(language: NovaLanguage): List<TtsVoiceOption> =
+        speechManager.getAvailableVoices(language)
+
+    fun previewTtsVoice(language: NovaLanguage, voiceName: String, pitch: Float) {
+        speechManager.previewVoice(language, voiceName, pitch)
     }
 
     fun selectAgentTab(tab: AgentTab) {

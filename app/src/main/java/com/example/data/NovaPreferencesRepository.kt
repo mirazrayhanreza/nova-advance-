@@ -25,6 +25,8 @@ class NovaPreferencesRepository(private val context: Context) {
         val VOICE_LOCK_ENABLED = booleanPreferencesKey("voice_lock_enabled")
         val AUTO_SPEAK_ENABLED = booleanPreferencesKey("auto_speak_enabled")
         val LANGUAGE = stringPreferencesKey("nova_language")
+        val PREFERRED_VOICE_NAME = stringPreferencesKey("preferred_voice_name")
+        val TTS_PITCH = floatPreferencesKey("tts_pitch")
 
         val VOICE_CALIBRATED = booleanPreferencesKey("voice_calibrated")
         val VOICE_MIN_HZ = floatPreferencesKey("voice_min_hz")
@@ -46,7 +48,9 @@ class NovaPreferencesRepository(private val context: Context) {
             fallbackApiKey = prefs[Keys.FALLBACK_API_KEY] ?: "",
             voiceLockEnabled = prefs[Keys.VOICE_LOCK_ENABLED] ?: false,
             autoSpeakEnabled = prefs[Keys.AUTO_SPEAK_ENABLED] ?: true,
-            language = language
+            language = language,
+            preferredVoiceName = prefs[Keys.PREFERRED_VOICE_NAME] ?: "",
+            ttsPitch = prefs[Keys.TTS_PITCH] ?: 1.15f
         )
     }
 
@@ -83,6 +87,8 @@ class NovaPreferencesRepository(private val context: Context) {
             prefs[Keys.VOICE_LOCK_ENABLED] = settings.voiceLockEnabled
             prefs[Keys.AUTO_SPEAK_ENABLED] = settings.autoSpeakEnabled
             prefs[Keys.LANGUAGE] = settings.language.bcp47
+            prefs[Keys.PREFERRED_VOICE_NAME] = settings.preferredVoiceName.trim()
+            prefs[Keys.TTS_PITCH] = settings.ttsPitch.coerceIn(0.85f, 1.45f)
         }
     }
 
